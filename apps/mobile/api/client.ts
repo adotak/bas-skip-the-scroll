@@ -11,6 +11,9 @@ const DEFAULT_API_URL =
   Platform.OS === 'android' ? 'http://10.0.2.2:3000' : 'http://localhost:3000';
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || DEFAULT_API_URL;
 
+// Live searches (up to 4s) plus two AI calls: a shorter limit would report "offline" on good decks.
+const REQUEST_TIMEOUT_MS = 25_000;
+
 export type SessionFetchErrorKind = 'offline' | 'server' | 'empty';
 
 export class SessionFetchError extends Error {
@@ -33,7 +36,7 @@ export async function fetchSessionFromApi(
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 7000); // 7s timeout
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
     let response: Response;
     try {

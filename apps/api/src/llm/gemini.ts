@@ -6,6 +6,13 @@ import type { Candidate } from '../types';
 import type { LLMClient } from './client';
 import { buildFallbackCards } from '../providers/curatedKnowledge';
 
+const MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
+
+/** Fill {{placeholders}} in one pass, so user text can't be read as a pattern or placeholder. */
+function fill(template: string, values: Record<string, string>): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (match, key: string) => values[key] ?? match);
+}
+
 export class GeminiLLMClient implements LLMClient {
   private client: GoogleGenAI | null = null;
   private normalisePromptTemplate: string;
@@ -33,14 +40,11 @@ export class GeminiLLMClient implements LLMClient {
       return this.fallbackNormalise(intent);
     }
 
-    const prompt = this.normalisePromptTemplate
-      .replace('{{intent}}', intent)
-      .replace('{{mode}}', mode)
-      .replace(/\{\{lang\}\}/g, lang);
+    const prompt = fill(this.normalisePromptTemplate, { intent, mode, lang });
 
     try {
       const response = await this.client.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: MODEL,
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
@@ -74,16 +78,17 @@ export class GeminiLLMClient implements LLMClient {
       return buildFallbackCards(intent, mode, timeboxMin, candidates, lang);
     }
 
-    const prompt = this.rankSummarisePromptTemplate
-      .replace('{{intent}}', intent)
-      .replace('{{mode}}', mode)
-      .replace('{{timeboxMin}}', String(timeboxMin))
-      .replace(/\{\{lang\}\}/g, lang)
-      .replace('{{candidatesJson}}', JSON.stringify(candidates, null, 2));
+    const prompt = fill(this.rankSummarisePromptTemplate, {
+      intent,
+      mode,
+      timeboxMin: String(timeboxMin),
+      lang,
+      candidatesJson: JSON.stringify(candidates, null, 2),
+    });
 
     try {
       const response = await this.client.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: MODEL,
         contents: prompt,
         config: {
           responseMimeType: 'application/json',

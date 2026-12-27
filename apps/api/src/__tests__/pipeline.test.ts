@@ -1,4 +1,5 @@
 import { ContentPipeline } from '../pipeline';
+import { synthesizeCuratedCandidates } from '../providers/curatedKnowledge';
 import type { Provider, Candidate } from '../types';
 import type { LLMClient } from '../llm/client';
 import type { Card } from '@skip-the-scroll/shared';
@@ -103,5 +104,64 @@ describe('ContentPipeline', () => {
 
     const session = await pipeline.run('learn rust', 'learn', 10);
     expect(session.cards.length).toBeGreaterThan(0);
+  });
+
+  const candidate = (id: string, title: string): Candidate => ({
+    id, title, kind: 'article', source: 'example.com', url: `https://example.com/${id}`, minutes: 2,
+  });
+
+  test('keeps every result with an Urdu title', async () => {
+    const pipeline = new ContentPipeline({
+      providers: [{ name: 'ur', search: async () => [candidate('a', 'ری ایکٹ ہکس'), candidate('b', 'سسٹم ڈیزائن')] }],
+      llmClient: mockLLM,
+    });
+    expect((await pipeline.run('ری ایکٹ', 'learn', 10)).cards).toHaveLength(2);
+  });
+
+  test('drops links the model made up', async () => {
+    const pipeline = new ContentPipeline({
+      providers: [{ name: 'p', search: async () => [candidate('real', 'Real')] }],
+      llmClient: {
+        ...mockLLM,
+        rankAndSummarise: async (intent, mode, box, found) => {
+          const [card] = await mockLLM.rankAndSummarise(intent, mode, box, found);
+          return [card, { ...card, id: 'fake', url: 'https://example.com/invented' }];
+        },
+      },
+    });
+    expect((await pipeline.run('x', 'learn', 10)).cards.map((c) => c.id)).toEqual(['real']);
+  });
+
+  test('gives a cached deck a new session id', async () => {
+    const pipeline = new ContentPipeline({ providers: [mockProvider], llmClient: mockLLM });
+    const first = await pipeline.run('ids', 'learn', 20);
+    const second = await pipeline.run('ids', 'learn', 20);
+    expect(second.meta?.isCached).toBe(true);
+    expect(second.id).not.toBe(first.id);
+  });
+
+  test('does not keep a deck for a day when a provider was down', async () => {
+    let up = false;
+    const flaky: Provider = {
+      name: 'flaky',
+      search: async () => {
+        if (!up) throw new Error('down');
+        return [candidate('late', 'Late')];
+      },
+    };
+    const pipeline = new ContentPipeline({ providers: [mockProvider, flaky], llmClient: mockLLM });
+    await pipeline.run('flaky', 'learn', 20);
+    up = true;
+    expect((await pipeline.run('flaky', 'learn', 20)).cards.map((c) => c.id)).toContain('late');
+  });
+});
+
+describe('fallback without any search results', () => {
+  test('only uses a curated deck for its own topic', () => {
+    expect(synthesizeCuratedCandidates('fix CORS error in Express', 'fix')[0].id).not.toMatch(/^search-/);
+    for (const topic of ['fix my bike', 'digital art design', 'types of clouds']) {
+      const found = synthesizeCuratedCandidates(topic, 'learn');
+      expect(found.every((c) => c.title.startsWith('Search ') && !c.embedId)).toBe(true);
+    }
   });
 });

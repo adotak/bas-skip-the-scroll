@@ -9,7 +9,7 @@ interface TopicBlueprint {
 
 const TOPIC_BLUEPRINTS: TopicBlueprint[] = [
   {
-    keywords: ['react', 'hook', 'useeffect', 'usestate', 'frontend', 'jsx', 'component'],
+    keywords: ['react', 'hook', 'useeffect', 'usestate', 'frontend', 'jsx', 'hooks'],
     refinements: [
       'custom React hooks patterns',
       'fix stale closures in useEffect',
@@ -70,7 +70,7 @@ const TOPIC_BLUEPRINTS: TopicBlueprint[] = [
     ],
   },
   {
-    keywords: ['cors', 'express', 'api', 'node', 'backend', 'fetch', 'header', 'error', 'fix'],
+    keywords: ['cors', 'express'],
     refinements: [
       'Express preflight OPTIONS & credentials',
       'Reverse proxy CORS in Nginx / Vite',
@@ -119,7 +119,7 @@ const TOPIC_BLUEPRINTS: TopicBlueprint[] = [
     ],
   },
   {
-    keywords: ['system', 'design', 'architecture', 'scale', 'interview', 'database', 'cache', 'distributed'],
+    keywords: ['system design', 'distributed system', 'distributed systems', 'scalability'],
     refinements: [
       'Rate limiter & token bucket design',
       'CAP theorem & database sharding',
@@ -168,7 +168,7 @@ const TOPIC_BLUEPRINTS: TopicBlueprint[] = [
     ],
   },
   {
-    keywords: ['typescript', 'type', 'generics', 'javascript', 'async', 'promise', 'ts'],
+    keywords: ['typescript', 'generics'],
     refinements: [
       'TypeScript utility types (Pick, Omit, Infer)',
       'Narrowing & discriminated unions in TS',
@@ -218,11 +218,14 @@ const TOPIC_BLUEPRINTS: TopicBlueprint[] = [
   },
 ];
 
+/** Whole words only, so "digital" isn't "git" and "fix my bike" isn't a CORS error. */
+function findBlueprint(intent: string): TopicBlueprint | undefined {
+  const words = ` ${intent.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  return TOPIC_BLUEPRINTS.find((b) => b.keywords.some((kw) => words.includes(` ${kw} `)));
+}
+
 export function getSuggestedRefinements(intent: string, mode: Mode): string[] {
-  const lower = intent.toLowerCase();
-  const matched = TOPIC_BLUEPRINTS.find((b) =>
-    b.keywords.some((kw) => lower.includes(kw))
-  );
+  const matched = findBlueprint(intent);
   if (matched) {
     return matched.refinements;
   }
@@ -243,53 +246,46 @@ export function synthesizeCuratedCandidates(
   intent: string,
   mode: Mode
 ): Candidate[] {
-  const lower = intent.toLowerCase();
-  const matched = TOPIC_BLUEPRINTS.find((b) =>
-    b.keywords.some((kw) => lower.includes(kw))
-  );
+  const matched = findBlueprint(intent);
 
   if (matched) {
     return matched.candidates;
   }
 
-  const cleanTopic = intent.trim();
-  const encoded = encodeURIComponent(cleanTopic);
+  // Nothing curated for this topic: offer honest searches, not invented articles.
+  const topic = intent.trim();
+  const encoded = encodeURIComponent(topic);
 
   return [
     {
-      id: `synth-doc-${Date.now()}-1`,
+      id: `search-wiki-${encoded}`,
       kind: 'doc',
-      title: `${cleanTopic} — Reference & Core Concepts`,
+      title: `Search Wikipedia: ${topic}`,
       source: 'en.wikipedia.org',
       url: `https://en.wikipedia.org/w/index.php?search=${encoded}`,
       minutes: 4,
-      difficulty: 'beginner',
-      tags: [mode, 'reference', 'concepts'],
-      snippet: `Foundational principles, definitions, and structured technical overview for ${cleanTopic}.`,
+      tags: [mode, 'search'],
+      snippet: 'Opens the Wikipedia results for your topic. Read the introduction of the best match first. Stop once you can explain it in one sentence.',
     },
     {
-      id: `synth-art-${Date.now()}-2`,
+      id: `search-web-${encoded}`,
       kind: 'article',
-      title: `Practical Guide to ${cleanTopic} (${mode.toUpperCase()} Mode)`,
-      source: 'developer.mozilla.org',
-      url: `https://developer.mozilla.org/en-US/search?q=${encoded}`,
+      title: `Search the web: ${topic}`,
+      source: 'duckduckgo.com',
+      url: `https://duckduckgo.com/?q=${encoded}`,
       minutes: 5,
-      difficulty: 'intermediate',
-      tags: [mode, 'hands-on', 'guide'],
-      snippet: `Step-by-step patterns, real-world implementation trade-offs, and actionable examples for ${cleanTopic}.`,
+      tags: [mode, 'search'],
+      snippet: 'Opens web results for your topic. Pick one page from a source you trust. Read that page to the end before opening another.',
     },
     {
-      id: `synth-vid-${Date.now()}-3`,
+      id: `search-video-${encoded}`,
       kind: 'video',
-      title: `${cleanTopic} — Visual Walkthrough & Mental Model`,
-      source: 'Fireship',
+      title: `Search YouTube: ${topic}`,
+      source: 'youtube.com',
       url: `https://www.youtube.com/results?search_query=${encoded}`,
-      embedId: 'TNhaISOUy6Q',
       minutes: 6,
-      difficulty: 'beginner',
-      tags: [mode, 'visual', 'walkthrough'],
-      thumbnail: 'https://img.youtube.com/vi/TNhaISOUy6Q/hqdefault.jpg',
-      snippet: `High-density visual breakdown of ${cleanTopic} so you grasp the core mental model in minutes.`,
+      tags: [mode, 'search'],
+      snippet: 'Opens YouTube results for your topic. Choose one video that fits your time box. Close YouTube when it ends.',
     },
   ];
 }

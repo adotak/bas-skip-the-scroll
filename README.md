@@ -23,6 +23,8 @@ The API can be run with:
 pnpm --filter @skip-the-scroll/api dev
 ```
 
+The API works without any keys, using public sources and simple search cards. For live videos, web results and AI summaries, copy `.env.example` to `apps/api/.env` and add your keys.
+
 Set `EXPO_PUBLIC_API_URL` when running the mobile app against a non-emulator API.
 
 ## Production build

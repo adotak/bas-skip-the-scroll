@@ -353,6 +353,12 @@ export async function toggleSavedCard(cardId: string): Promise<boolean> {
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+/** The phone's own calendar day; UTC would put early-morning sessions on the day before. */
+function localDay(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 export async function getInsightsData(days: number = 7): Promise<InsightsData> {
   const [log, savedCards, takeawaysMap] = await Promise.all([
     getSessionLog(),
@@ -403,9 +409,9 @@ export async function getInsightsData(days: number = 7): Promise<InsightsData> {
   const dailyActivity: DailyActivityPoint[] = [];
   for (let i = 6; i >= 0; i--) {
     const d = new Date(now - i * 24 * 60 * 60 * 1000);
-    const isoDate = d.toISOString().split('T')[0];
+    const isoDate = localDay(d);
     const dateLabel = DAY_NAMES[d.getDay()];
-    const dayEntries = log.filter((e) => e.createdAt.startsWith(isoDate));
+    const dayEntries = log.filter((e) => localDay(new Date(e.createdAt)) === isoDate);
     dailyActivity.push({
       dateLabel,
       isoDate,

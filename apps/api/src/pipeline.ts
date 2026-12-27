@@ -14,6 +14,7 @@ import { GoogleSearchProvider } from './providers/googleSearch';
 import { WikipediaProvider } from './providers/wikipedia';
 import { DevCommunityProvider } from './providers/devCommunity';
 import {
+  buildFallbackCards,
   getSuggestedRefinements,
   synthesizeCuratedCandidates,
 } from './providers/curatedKnowledge';
@@ -23,6 +24,10 @@ export interface PipelineOptions {
   providers?: Provider[];
   llmClient?: LLMClient;
   enableKnowledgeFallback?: boolean;
+}
+
+function newSessionId(): string {
+  return `sess-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
 }
 
 export class ContentPipeline {
@@ -61,6 +66,7 @@ export class ContentPipeline {
       console.log(`[Pipeline] Cache hit for "${trimmedIntent}"`);
       return {
         ...cached,
+        id: newSessionId(), // each sitting is logged separately on the phone
         meta: {
           ...cached.meta,
           isCached: true,
@@ -116,11 +122,19 @@ export class ContentPipeline {
     );
 
     // 6. Apply deterministic guardrails
-    const finalCards = applyGuardrails(rawCards, { timeboxMin, targetCount: 7 });
+    //    and only keep links a provider really returned, never ones the model made up
+    const knownUrls = new Set(dedupedCandidates.map((c) => c.url));
+    const realCards = rawCards.filter((c) => knownUrls.has(c?.url));
+    const finalCards = applyGuardrails(
+      realCards.length > 0
+        ? realCards
+        : buildFallbackCards(trimmedIntent, mode, timeboxMin, dedupedCandidates, lang),
+      { timeboxMin, targetCount: 7 }
+    );
     const totalMinutes = finalCards.reduce((sum, c) => sum + c.minutes, 0);
 
     const session: Session = {
-      id: `sess-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      id: newSessionId(),
       intent: trimmedIntent,
       mode,
       timeboxMin,
@@ -138,8 +152,8 @@ export class ContentPipeline {
       },
     };
 
-    // 7. Store in cache (24h TTL)
-    if (finalCards.length > 0) {
+    // 7. Store in cache (24h TTL), unless a provider was down: try again next time
+    if (finalCards.length > 0 && !isFallback && degradedProviders.length === 0) {
       await setCachedSession(cacheKey, session);
     }
 
@@ -152,7 +166,7 @@ export class ContentPipeline {
     const deduped: Candidate[] = [];
 
     for (const c of candidates) {
-      const normalizedTitle = c.title.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const normalizedTitle = c.title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') || c.url;
       if (!seenUrls.has(c.url) && !seenTitles.has(normalizedTitle)) {
         seenUrls.add(c.url);
         seenTitles.add(normalizedTitle);

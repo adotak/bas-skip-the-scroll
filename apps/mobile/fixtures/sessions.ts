@@ -411,69 +411,61 @@ export function buildDynamicOfflineSession(
 
   const exactFixture = FIXTURE_SESSIONS.find(
     (s) =>
-      lower.includes('react') && s.id === 'fix-learn-react-hooks' ||
-      (lower.includes('cors') || lower.includes('express')) && s.id === 'fix-cors-express' ||
-      (lower.includes('system') || lower.includes('design')) && s.id === 'fix-system-design'
+      /\breact\b/.test(lower) && s.id === 'fix-learn-react-hooks' ||
+      /\b(cors|express)\b/.test(lower) && s.id === 'fix-cors-express' ||
+      lower.includes('system design') && s.id === 'fix-system-design'
   );
 
   const baseCards: Card[] = exactFixture
     ? exactFixture.cards.map((c) => ({ ...c }))
     : [
         {
-          id: `off-doc-${Date.now()}-1`,
+          id: `off-doc-${encodeURIComponent(trimmed)}`,
           kind: 'doc',
-          title: `${trimmed} — Canonical Reference & Concepts`,
-          source: 'developer.mozilla.org',
-          url: `https://developer.mozilla.org/en-US/search?q=${encodeURIComponent(trimmed)}`,
-          minutes: Math.min(4, timeboxMin),
-          tldr: [
-            `Core architecture, syntax, and official specification for ${trimmed}.`,
-            `Standard patterns recommended for ${mode} workflows.`,
-            `Edge cases and runtime guarantees to keep in mind.`,
-          ],
-          why: `Foundational documentation matching "${trimmed}".`,
-          difficulty: 'beginner',
-          tags: [mode, 'reference', 'offline-ready'],
-          actionPrompt: `Review the primary syntax and write one small test case for ${trimmed}.`,
-          qualityScore: 95,
-        },
-        {
-          id: `off-art-${Date.now()}-2`,
-          kind: 'article',
-          title: `Deep-Dive Guide: Mastering ${trimmed}`,
+          title: `Search Wikipedia: ${trimmed}`,
           source: 'en.wikipedia.org',
           url: `https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(trimmed)}`,
-          minutes: Math.min(5, timeboxMin),
+          minutes: Math.min(4, timeboxMin),
           tldr: [
-            `Step-by-step mental model breakdown for ${trimmed}.`,
-            `How to avoid the 3 most common mistakes in production.`,
-            `Practical comparison of trade-offs and alternatives.`,
+            'Opens the Wikipedia results for your topic.',
+            'Read the introduction of the best match first.',
+            'Stop once you can explain it in one sentence.',
           ],
-          why: `Structured synthesis tailored to your ${timeboxMin}-minute ${mode} box.`,
-          difficulty: 'intermediate',
-          tags: [mode, 'deep-dive', 'guide'],
-          actionPrompt: `Summarize the key trade-off of ${trimmed} in your own words.`,
-          qualityScore: 92,
+          why: `A quick overview of "${trimmed}" when you are back online.`,
+          tags: [mode, 'search'],
+          actionPrompt: `Write one sentence explaining ${trimmed}.`,
         },
         {
-          id: `off-vid-${Date.now()}-3`,
+          id: `off-art-${encodeURIComponent(trimmed)}`,
+          kind: 'article',
+          title: `Search the web: ${trimmed}`,
+          source: 'duckduckgo.com',
+          url: `https://duckduckgo.com/?q=${encodeURIComponent(trimmed)}`,
+          minutes: Math.min(5, timeboxMin),
+          tldr: [
+            'Opens web results for your topic.',
+            'Pick one page from a source you trust.',
+            'Read that page to the end before opening another.',
+          ],
+          why: `One good article fits your ${timeboxMin}-minute box.`,
+          tags: [mode, 'search'],
+          actionPrompt: 'Note the one thing you did not know before.',
+        },
+        {
+          id: `off-vid-${encodeURIComponent(trimmed)}`,
           kind: 'video',
-          title: `${trimmed} — Fast Visual Overview`,
-          source: 'Fireship',
+          title: `Search YouTube: ${trimmed}`,
+          source: 'youtube.com',
           url: `https://www.youtube.com/results?search_query=${encodeURIComponent(trimmed)}`,
-          embedId: 'TNhaISOUy6Q',
           minutes: Math.min(6, timeboxMin),
           tldr: [
-            `High-density visual walkthrough of ${trimmed} in action.`,
-            `Real-world code examples and architectural diagrams.`,
-            `Quick checklist to verify your implementation works.`,
+            'Opens YouTube results for your topic.',
+            'Choose one video that fits your time box.',
+            'Close YouTube when it ends.',
           ],
-          why: `Visual summary to solidify intuition around "${trimmed}".`,
-          thumbnail: 'https://img.youtube.com/vi/TNhaISOUy6Q/hqdefault.jpg',
-          difficulty: 'beginner',
-          tags: [mode, 'video', 'visual'],
-          actionPrompt: `Pause at the architecture overview and trace the data flow.`,
-          qualityScore: 90,
+          why: `Seeing "${trimmed}" explained can make it click faster.`,
+          tags: [mode, 'search'],
+          actionPrompt: 'Pause halfway and say what you have learned so far.',
         },
       ];
 

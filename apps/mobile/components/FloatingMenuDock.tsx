@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, Platform, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 
@@ -33,6 +33,9 @@ export const FloatingMenuDock = memo(function FloatingMenuDock({
   onCtaPress,
   ctaDisabled = false,
 }: FloatingMenuDockProps) {
+  // On phones the links scroll in one row; wrapping would cover the form behind the dock.
+  const isNarrow = useWindowDimensions().width < 600;
+
   return (
     <View style={styles.outerContainer} pointerEvents="box-none">
       <View style={styles.wrapper}>
@@ -44,11 +47,16 @@ export const FloatingMenuDock = memo(function FloatingMenuDock({
           accessibilityLabel="Home Intent Screen"
         >
           <Text style={styles.monogram}>W.</Text>
-          <Text style={styles.breadcrumbSub}>{activeTab}</Text>
+          {!isNarrow && <Text style={styles.breadcrumbSub}>{activeTab}</Text>}
         </Pressable>
 
         {/* Secondary Navigation Pills (.menu-float__layout--secondary) */}
-        <View style={styles.secondaryBlock}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.secondaryBlock}
+          contentContainerStyle={styles.secondaryContent}
+        >
           {DOCK_ITEMS.map((item) => {
             const isActive = item.key === activeTab;
             return (
@@ -80,7 +88,7 @@ export const FloatingMenuDock = memo(function FloatingMenuDock({
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
 
         {/* Optional Tertiary Action (.menu-float__layout--tertiary) */}
         {ctaLabel && onCtaPress && (
@@ -143,14 +151,16 @@ const styles = StyleSheet.create({
     marginLeft: 3,
   },
   secondaryBlock: {
+    backgroundColor: Colors.surfaceDarkInner,
+    borderRadius: Radius.sm,
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  secondaryContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surfaceDarkInner,
     padding: 4,
-    borderRadius: Radius.sm,
     gap: 4,
-    flexShrink: 1,
-    flexWrap: 'wrap',
   },
   navItem: {
     flexDirection: 'row',

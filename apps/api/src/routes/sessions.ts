@@ -83,7 +83,7 @@ sessionsRouter.get('/suggestions', (req: Request, res: Response) => {
 });
 
 sessionsRouter.post('/sessions', async (req: Request, res: Response) => {
-  const { intent, mode, timeboxMin, lang } = req.body as {
+  const { intent, mode, timeboxMin, lang } = (req.body ?? {}) as {
     intent?: unknown;
     mode?: unknown;
     timeboxMin?: unknown;
@@ -121,7 +121,6 @@ sessionsRouter.post('/sessions', async (req: Request, res: Response) => {
     console.error('[SessionsRouter] Pipeline execution error:', err);
     return res.status(500).json({
       error: 'Failed to generate session deck. Please try again.',
-      details: (err as Error).message,
     });
   }
 });
