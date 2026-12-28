@@ -144,6 +144,28 @@ describe('ContentPipeline', () => {
     expect(session.cards.every((c) => c.title.startsWith('Search '))).toBe(true);
   });
 
+  test('shows only on-topic results when the AI is busy, and tries again next time', async () => {
+    let busy = true;
+    const pipeline = new ContentPipeline({
+      providers: [{
+        name: 'p',
+        search: async () => [candidate('war', 'Israeli–Palestinian conflict'), candidate('git', 'Resolve a git merge conflict')],
+      }],
+      llmClient: {
+        ...mockLLM,
+        rankAndSummarise: async (...args) => {
+          if (busy) throw new Error('503');
+          return mockLLM.rankAndSummarise(...args);
+        },
+      },
+    });
+    const first = await pipeline.run('git merge conflict', 'learn', 20);
+    expect(first.cards.map((c) => c.id)).toEqual(['git']);
+    expect(first.cards[0].qualityScore).toBeUndefined();
+    busy = false;
+    expect((await pipeline.run('git merge conflict', 'learn', 20)).meta?.isFallback).toBe(false);
+  });
+
   test('gives a cached deck a new session id', async () => {
     const pipeline = new ContentPipeline({ providers: [mockProvider], llmClient: mockLLM });
     const first = await pipeline.run('ids', 'learn', 20);

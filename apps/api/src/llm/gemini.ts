@@ -4,11 +4,13 @@ import { GoogleGenAI } from '@google/genai';
 import type { Card, Language, Mode, TimeBox } from '@skip-the-scroll/shared';
 import type { Candidate } from '../types';
 import type { LLMClient } from './client';
-import { buildFallbackCards } from '../providers/curatedKnowledge';
 
 // Flash-Lite answers in seconds on the free tier, where larger models can take over a minute.
 const MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
-// The app gives up after 25 seconds, so stop earlier and use the built-in cards instead.
+const BACKUP_MODEL = 'gemini-3.6-flash';
+// Google often answers "busy" (503) for a moment, so ask again before using the backup model.
+const ATTEMPTS: [model: string, waitMs: number][] = [[MODEL, 0], [MODEL, 400], [MODEL, 1200], [BACKUP_MODEL, 0]];
+// The app gives up after 25 seconds, so stop earlier and show plain results instead.
 const NORMALISE_TIMEOUT_MS = 5_000;
 const SUMMARISE_TIMEOUT_MS = 14_000;
 
@@ -47,17 +49,7 @@ export class GeminiLLMClient implements LLMClient {
     const prompt = fill(this.normalisePromptTemplate, { intent, mode, lang });
 
     try {
-      const response = await this.client.models.generateContent({
-        model: MODEL,
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          abortSignal: AbortSignal.timeout(NORMALISE_TIMEOUT_MS),
-        },
-      });
-
-      const text = response.text || '';
-      const parsed = JSON.parse(text) as { queries?: string[] };
+      const parsed = await this.generate<{ queries?: string[] }>(prompt, NORMALISE_TIMEOUT_MS);
       if (Array.isArray(parsed.queries) && parsed.queries.length > 0) {
         return parsed.queries.slice(0, 2);
       }
@@ -79,10 +71,6 @@ export class GeminiLLMClient implements LLMClient {
       return [];
     }
 
-    if (!this.client) {
-      return buildFallbackCards(intent, mode, timeboxMin, candidates, lang);
-    }
-
     const prompt = fill(this.rankSummarisePromptTemplate, {
       intent,
       mode,
@@ -91,26 +79,31 @@ export class GeminiLLMClient implements LLMClient {
       candidatesJson: JSON.stringify(candidates, null, 2),
     });
 
-    try {
-      const response = await this.client.models.generateContent({
-        model: MODEL,
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          abortSignal: AbortSignal.timeout(SUMMARISE_TIMEOUT_MS),
-        },
-      });
+    const parsed = await this.generate<{ cards?: Card[] }>(prompt, SUMMARISE_TIMEOUT_MS);
+    if (!Array.isArray(parsed.cards)) throw new Error('Gemini sent no list of cards');
+    return parsed.cards; // empty means none of the results were on topic
+  }
 
-      const text = response.text || '';
-      const parsed = JSON.parse(text) as { cards?: Card[] };
-      if (Array.isArray(parsed.cards)) { // empty means none of the results were on topic
-        return parsed.cards;
+  private async generate<T>(prompt: string, timeoutMs: number): Promise<T> {
+    if (!this.client) throw new Error('GEMINI_API_KEY is not set');
+    const abortSignal = AbortSignal.timeout(timeoutMs);
+    let lastError: unknown;
+
+    for (const [model, waitMs] of ATTEMPTS) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      if (abortSignal.aborted) break;
+      try {
+        const response = await this.client.models.generateContent({
+          model,
+          contents: prompt,
+          config: { responseMimeType: 'application/json', abortSignal },
+        });
+        return JSON.parse(response.text || '') as T;
+      } catch (err) {
+        lastError = err;
       }
-    } catch (err) {
-      console.warn('[GeminiLLMClient] Rank & summarise failed, using fallback:', (err as Error).message);
     }
-
-    return buildFallbackCards(intent, mode, timeboxMin, candidates, lang);
+    throw lastError ?? new Error('Gemini took too long');
   }
 
   private fallbackNormalise(intent: string): string[] {

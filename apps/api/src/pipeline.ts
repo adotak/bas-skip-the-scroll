@@ -1,5 +1,6 @@
 import {
   detectIntentLanguage,
+  type Card,
   type Session,
   type Mode,
   type TimeBox,
@@ -12,7 +13,7 @@ import { applyGuardrails } from './guardrails';
 import { YouTubeProvider } from './providers/youtube';
 import { GoogleSearchProvider } from './providers/googleSearch';
 import { WikipediaProvider } from './providers/wikipedia';
-import { DevCommunityProvider } from './providers/devCommunity';
+import { DevCommunityProvider, isOnTopic } from './providers/devCommunity';
 import {
   buildFallbackCards,
   getSuggestedRefinements,
@@ -113,13 +114,23 @@ export class ContentPipeline {
     const dedupedCandidates = this.deduplicateCandidates(allCandidates);
 
     // 5. LLM Rank & Summarise
-    const rawCards = await this.llmClient.rankAndSummarise(
-      trimmedIntent,
-      mode,
-      timeboxMin,
-      dedupedCandidates,
-      lang
-    );
+    let rawCards: Card[];
+    try {
+      rawCards = await this.llmClient.rankAndSummarise(
+        trimmedIntent,
+        mode,
+        timeboxMin,
+        dedupedCandidates,
+        lang
+      );
+    } catch (err) {
+      console.warn('[Pipeline] AI ranking failed, showing plain results:', (err as Error).message);
+      const onTopic = isFallback
+        ? dedupedCandidates
+        : dedupedCandidates.filter((c) => isOnTopic(searchQuery, c.title));
+      rawCards = buildFallbackCards(trimmedIntent, mode, timeboxMin, onTopic, lang);
+      isFallback = true;
+    }
 
     // 6. Apply deterministic guardrails
     //    and only keep links a provider really returned, never ones the model made up
@@ -157,7 +168,7 @@ export class ContentPipeline {
       },
     };
 
-    // 7. Store in cache (24h TTL), unless a provider was down: try again next time
+    // 7. Store in cache (24h TTL), unless a provider or the AI was down: try again next time
     if (finalCards.length > 0 && !isFallback && degradedProviders.length === 0) {
       await setCachedSession(cacheKey, session);
     }
