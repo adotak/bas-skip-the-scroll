@@ -6,7 +6,11 @@ import type { Candidate } from '../types';
 import type { LLMClient } from './client';
 import { buildFallbackCards } from '../providers/curatedKnowledge';
 
-const MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
+// Flash-Lite answers in seconds on the free tier, where larger models can take over a minute.
+const MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
+// The app gives up after 25 seconds, so stop earlier and use the built-in cards instead.
+const NORMALISE_TIMEOUT_MS = 5_000;
+const SUMMARISE_TIMEOUT_MS = 14_000;
 
 /** Fill {{placeholders}} in one pass, so user text can't be read as a pattern or placeholder. */
 function fill(template: string, values: Record<string, string>): string {
@@ -48,6 +52,7 @@ export class GeminiLLMClient implements LLMClient {
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
+          abortSignal: AbortSignal.timeout(NORMALISE_TIMEOUT_MS),
         },
       });
 
@@ -92,6 +97,7 @@ export class GeminiLLMClient implements LLMClient {
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
+          abortSignal: AbortSignal.timeout(SUMMARISE_TIMEOUT_MS),
         },
       });
 
