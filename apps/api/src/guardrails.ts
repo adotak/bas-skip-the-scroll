@@ -92,11 +92,11 @@ export function applyGuardrails(cards: unknown[], options: GuardrailOptions): Ca
 
     const pool = candidatesForRemoval.length > 0 ? candidatesForRemoval : capped.map((c, idx) => ({ c, idx }));
 
-    // Find longest in pool
+    // Find the longest in the pool. Cards are sorted best first, so on a tie drop the later one.
     let longestIdxInCapped = pool[0].idx;
     let maxMinutes = capped[longestIdxInCapped].minutes;
     for (const item of pool) {
-      if (item.c.minutes > maxMinutes) {
+      if (item.c.minutes >= maxMinutes) {
         maxMinutes = item.c.minutes;
         longestIdxInCapped = item.idx;
       }

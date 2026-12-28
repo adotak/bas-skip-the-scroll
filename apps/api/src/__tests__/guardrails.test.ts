@@ -64,4 +64,11 @@ describe('applyGuardrails', () => {
     const result = applyGuardrails(mixed, { timeboxMin: 20 });
     expect(result.every(validateCardSchema)).toBe(true);
   });
+
+  test('keeps the best cards when equally long ones do not fit the time box', () => {
+    const cards = ['best', 'second', 'third'].map((id) => ({
+      id, kind: 'doc', title: id, source: 's', url: `https://example.com/${id}`, minutes: 4, tldr: ['a', 'b', 'c'], why: 'w',
+    }));
+    expect(applyGuardrails(cards, { timeboxMin: 10 }).map((c) => c.id)).toEqual(['best', 'second']);
+  });
 });
