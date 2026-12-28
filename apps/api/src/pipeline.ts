@@ -86,7 +86,7 @@ export class ContentPipeline {
 
     const fetchPromises = this.providers.map(async (provider) => {
       try {
-        const items = await provider.search(searchQuery, { limit: 5, mode, lang });
+        const items = await provider.search(searchQuery, { limit: 5, mode, lang, topic: queries[1] });
         if (items.length > 0) {
           providersUsed.push(provider.name);
         }
@@ -125,12 +125,17 @@ export class ContentPipeline {
     //    and only keep links a provider really returned, never ones the model made up
     const knownUrls = new Set(dedupedCandidates.map((c) => c.url));
     const realCards = rawCards.filter((c) => knownUrls.has(c?.url));
-    const finalCards = applyGuardrails(
-      realCards.length > 0
-        ? realCards
-        : buildFallbackCards(trimmedIntent, mode, timeboxMin, dedupedCandidates, lang),
-      { timeboxMin, targetCount: 7 }
-    );
+    let finalCards = applyGuardrails(realCards, { timeboxMin, targetCount: 7 });
+
+    // Nothing found was on topic: offer searches instead of unrelated pages.
+    if (finalCards.length === 0 && this.enableKnowledgeFallback) {
+      isFallback = true;
+      const searches = synthesizeCuratedCandidates(trimmedIntent, mode);
+      finalCards = applyGuardrails(
+        buildFallbackCards(trimmedIntent, mode, timeboxMin, searches, lang),
+        { timeboxMin, targetCount: 7 }
+      );
+    }
     const totalMinutes = finalCards.reduce((sum, c) => sum + c.minutes, 0);
 
     const session: Session = {

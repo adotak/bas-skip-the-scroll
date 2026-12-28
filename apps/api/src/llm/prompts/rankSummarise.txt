@@ -10,14 +10,14 @@ Available Candidates:
 {{candidatesJson}}
 
 Instructions:
-1. Select the best 3 to 7 candidates that directly fulfill the declared intent. Do not select more than 7.
+1. Select up to 7 candidates that directly help with the declared intent, best first. Leave out anything off-topic, even if that leaves one card. If none of them help, return {"cards": []}.
 2. For each card:
-   - "tldr": Must contain EXACTLY 3 insightful, high-value bullet points written in the Target Summary Language ({{lang}}).
+   - "tldr": Must contain EXACTLY 3 short bullet points in the Target Summary Language ({{lang}}) that teach something useful about the intent. Use the snippet and well-established facts. You have not read the page, so never say what it contains beyond its title and snippet.
    - "why": Exactly 1 short sentence in {{lang}} explaining why this matches their intent.
    - "minutes": Estimated read or watch time.
    - "difficulty": "beginner" | "intermediate" | "advanced"
    - "actionPrompt": 1 short actionable reflection or micro-task for the reader in {{lang}}.
-   - "qualityScore": integer from 80 to 99 indicating relevance.
+   - "qualityScore": integer from 0 to 100 for how directly it helps with the intent.
 3. Keep the original id, kind, title, source, url, and embedId from the candidate.
 4. Output strictly valid JSON matching this schema:
 {

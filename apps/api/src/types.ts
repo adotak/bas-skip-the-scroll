@@ -15,6 +15,8 @@ export interface Candidate {
 }
 
 export interface SearchOptions {
+  /** The subject in one to three words, such as "Database index". */
+  topic?: string;
   limit?: number;
   mode?: Mode;
   lang?: Language;

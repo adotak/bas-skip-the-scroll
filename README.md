@@ -1,5 +1,7 @@
 # bas-skip-the-scroll
 
+**Live:** [skip-the-scroll.vercel.app](https://skip-the-scroll.vercel.app)
+
 An ethical, finite-content mobile app that redirects social scrolling into intentional, time-boxed learning and action sessions.
 
 ## Structure

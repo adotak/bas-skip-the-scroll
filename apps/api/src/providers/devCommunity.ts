@@ -1,10 +1,52 @@
 import type { Candidate, Provider, SearchOptions } from '../types';
 
+const FILLER = new Set(
+  'a an and are as at be by do does for from how i in is it my of on or step that the to use using what when why with your'.split(' ')
+);
+
+function keywords(text: string): string[] {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}+#]+/gu) ?? [];
+  return words.filter((word) => !FILLER.has(word));
+}
+
+/** At least half of the searched words must be in the title, so "roti recipe" can't match "How to code". */
+export function isOnTopic(query: string, title: string): boolean {
+  const wanted = [...new Set(keywords(query))];
+  const found = keywords(title);
+  const matches = wanted.filter((word) =>
+    // "center" also matches "centering", and "indexes" matches "index"
+    found.some((other) => other === word || (word.length > 3 && other.length > 3 && other.slice(0, 5) === word.slice(0, 5)))
+  );
+  return matches.length > 0 && matches.length >= wanted.length / 2;
+}
+
+function plainText(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function getJson<T>(url: string): Promise<T | null> {
+  try {
+    const response = await fetch(url, {
+      headers: { 'User-Agent': 'SkipTheScroll/1.0 (intentional learning app)' },
+      signal: AbortSignal.timeout(2800),
+    });
+    return response.ok ? ((await response.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Zero-key public developer knowledge provider.
- * Queries Dev.to articles API and StackOverflow Q&A API (for 'fix' mode)
- * so the backend can fetch live community articles and troubleshooting guides
- * even when Google Custom Search / YouTube API keys are not configured.
+ * Developer articles and answers from sources that need no key: pages the Hacker News
+ * community voted up, dev.to and Stack Overflow.
  */
 export class DevCommunityProvider implements Provider {
   readonly name = 'dev_community';
@@ -13,41 +55,63 @@ export class DevCommunityProvider implements Provider {
     const limit = options?.limit ?? 4;
     const mode = options?.mode ?? 'learn';
 
-    const tasks: Promise<Candidate[]>[] = [this.fetchDevTo(query, limit)];
-    if (mode === 'fix' || mode === 'learn') {
-      tasks.push(this.fetchStackOverflow(query, Math.max(2, Math.floor(limit / 2))));
-    }
+    const tasks = [this.fetchHackerNews(query), this.fetchDevTo(query)];
+    if (mode === 'fix') tasks.unshift(this.fetchStackOverflow(query));
+    if (mode === 'learn') tasks.push(this.fetchStackOverflow(query));
 
     const results = await Promise.all(tasks);
-    return results.flat().slice(0, limit);
+    // Take the best of each source in turn, so one source can't fill the deck.
+    const mixed: Candidate[] = [];
+    for (let i = 0; i < Math.max(...results.map((r) => r.length)); i++) {
+      mixed.push(...results.flatMap((r) => r.slice(i, i + 1)));
+    }
+    return mixed.slice(0, limit);
   }
 
-  private async fetchDevTo(query: string, limit: number): Promise<Candidate[]> {
-    const url = new URL('https://dev.to/api/articles');
-    url.searchParams.set('per_page', String(limit));
-    url.searchParams.set('tag', query.toLowerCase().split(/\s+/)[0]?.replace(/[^a-z0-9]/g, '') || 'programming');
+  private async fetchHackerNews(query: string): Promise<Candidate[]> {
+    const params = new URLSearchParams({
+      query,
+      tags: 'story',
+      numericFilters: 'points>20',
+      hitsPerPage: '10',
+    });
+    const data = await getJson<{
+      hits?: Array<{ objectID: string; title?: string; url?: string | null; points: number }>;
+    }>(`https://hn.algolia.com/api/v1/search?${params}`);
 
-    try {
-      const response = await fetch(url.toString(), {
-        headers: { 'User-Agent': 'SkipTheScroll/1.0 (intentional learning app)' },
-        signal: AbortSignal.timeout(2800),
-      });
-      if (!response.ok) return [];
+    return (data?.hits ?? []).flatMap((hit): Candidate[] => {
+      if (!hit.title || !hit.url?.startsWith('http') || !isOnTopic(query, hit.title)) return [];
+      return [{
+        id: `hn-${hit.objectID}`,
+        kind: 'article',
+        title: hit.title,
+        source: new URL(hit.url).hostname.replace(/^www\./, ''),
+        url: hit.url,
+        snippet: `${hit.title}. Got ${hit.points} votes from developers on Hacker News.`,
+        minutes: 6,
+      }];
+    });
+  }
 
-      const items = (await response.json()) as Array<{
+  private async fetchDevTo(query: string): Promise<Candidate[]> {
+    const params = new URLSearchParams({ q: query, per_page: '10' });
+    const items = await getJson<
+      Array<{
         id: number;
         title: string;
-        description: string;
+        description?: string;
         url: string;
         reading_time_minutes?: number;
         cover_image?: string | null;
         tag_list?: string[];
         user?: { name?: string };
-      }>;
+      }>
+    >(`https://dev.to/api/articles/search?${params}`);
+    if (!Array.isArray(items)) return [];
 
-      if (!Array.isArray(items)) return [];
-
-      return items.slice(0, limit).map((item): Candidate => ({
+    return items
+      .filter((item) => isOnTopic(query, item.title))
+      .map((item): Candidate => ({
         id: `devto-${item.id}`,
         kind: 'article',
         title: item.title,
@@ -58,52 +122,41 @@ export class DevCommunityProvider implements Provider {
         thumbnail: item.cover_image ?? undefined,
         tags: Array.isArray(item.tag_list) ? item.tag_list.slice(0, 3) : undefined,
       }));
-    } catch {
-      return [];
-    }
   }
 
-  private async fetchStackOverflow(query: string, limit: number): Promise<Candidate[]> {
-    const url = new URL('https://api.stackexchange.com/2.3/search/advanced');
-    url.searchParams.set('order', 'desc');
-    url.searchParams.set('sort', 'relevance');
-    url.searchParams.set('q', query);
-    url.searchParams.set('accepted', 'True');
-    url.searchParams.set('site', 'stackoverflow');
-    url.searchParams.set('pagesize', String(limit));
+  private async fetchStackOverflow(query: string): Promise<Candidate[]> {
+    const params = new URLSearchParams({
+      order: 'desc',
+      sort: 'relevance',
+      title: query,
+      site: 'stackoverflow',
+      pagesize: '15',
+      filter: 'withbody',
+    });
+    const data = await getJson<{
+      items?: Array<{
+        question_id: number;
+        title: string;
+        body?: string;
+        link: string;
+        tags?: string[];
+        is_answered?: boolean;
+        score?: number;
+      }>;
+    }>(`https://api.stackexchange.com/2.3/similar?${params}`);
 
-    try {
-      const response = await fetch(url.toString(), {
-        signal: AbortSignal.timeout(2800),
-      });
-      if (!response.ok) return [];
-
-      const data = (await response.json()) as {
-        items?: Array<{
-          question_id: number;
-          title: string;
-          link: string;
-          tags?: string[];
-          answer_count?: number;
-          score?: number;
-        }>;
-      };
-
-      if (!Array.isArray(data.items)) return [];
-
-      return data.items.slice(0, limit).map((q): Candidate => ({
+    return (data?.items ?? [])
+      .filter((q) => q.is_answered && (q.score ?? 0) > 0 && isOnTopic(query, q.title))
+      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+      .map((q): Candidate => ({
         id: `so-${q.question_id}`,
         kind: 'doc',
-        title: q.title.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'),
+        title: plainText(q.title),
         source: 'stackoverflow.com',
         url: q.link,
-        snippet: `Verified community solution (${q.score ?? 1}+ votes, ${q.answer_count ?? 1} answers) covering ${(q.tags ?? []).join(', ') || query}.`,
+        snippet: plainText(q.body ?? '').slice(0, 400) || plainText(q.title),
         minutes: 4,
-        difficulty: 'intermediate',
         tags: q.tags?.slice(0, 3),
       }));
-    } catch {
-      return [];
-    }
   }
 }

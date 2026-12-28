@@ -290,60 +290,38 @@ export function synthesizeCuratedCandidates(
   ];
 }
 
+/** Card text for when the AI is off. It only says what is known: the snippet and where the link goes. */
 export function localizeBullets(
   c: Candidate,
-  intent: string,
   lang: Language,
-  mode: Mode
 ): { tldr: [string, string, string]; why: string; actionPrompt: string } {
   if (lang === 'roman-ur') {
     return {
-      tldr: [
-        `${c.title} ka bunyadi concept aur mental model asaan alfaaz mein samjhein.`,
-        `"${intent}" ke liye practical steps aur real-world examples dekhein.`,
-        `${c.source} ke mutabiq common mistakes se bachein aur best practices apply karein.`,
-      ],
-      why: `"${intent}" (${mode} mode) ke liye ${c.source} ka behtareen aur mukhtasir zariya.`,
-      actionPrompt: `Is card ke 3 points parhne ke baad 1 line mein apna khulasa likhein.`,
+      tldr: [c.title, `Yeh link ${c.source} par khulta hai.`, 'AI khulasa abhi dastiyab nahi, is liye asal page parhein.'],
+      why: `${c.source} par is mauzu ka nateeja.`,
+      actionPrompt: 'Parhne ke baad 1 line mein apna khulasa likhein.',
     };
   }
 
   if (lang === 'ur') {
     return {
-      tldr: [
-        `${c.title} کے بنیادی تصورات اور اہم نکات کا جامع خلاصہ۔`,
-        `"${intent}" کے عملی نفاذ اور بہترین طریقوں کی واضح مثالیں۔`,
-        `${c.source} کے مستند حوالے سے عام غلطیوں سے بچنے کے رہنما اصول۔`,
-      ],
-      why: `"${intent}" کے مقصد کو کم وقت میں پورا کرنے کے لیے ${c.source} کا بہترین انتخاب۔`,
-      actionPrompt: `اس کارڈ کے اہم نکات کو اپنے الفاظ میں نوٹ کریں۔`,
+      tldr: [c.title, `یہ لنک ${c.source} پر کھلتا ہے۔`, 'اے آئی خلاصہ ابھی دستیاب نہیں، اس لیے اصل صفحہ پڑھیں۔'],
+      why: `${c.source} پر اس موضوع کا نتیجہ۔`,
+      actionPrompt: 'پڑھنے کے بعد ایک جملے میں اپنا خلاصہ لکھیں۔',
     };
   }
 
-  const snippet = c.snippet || c.title;
-  const sentences = snippet
-    .split(/[.?!]\s+/)
-    .map((s) => s.trim().replace(/[.]+$/, ''))
+  const sentences = (c.snippet || c.title)
+    .split(/(?<=[.?!])\s+/)
+    .map((s) => s.trim())
     .filter(Boolean);
-
-  const b1 = sentences[0]
-    ? `${sentences[0]}.`
-    : `Core mental model and high-signal breakdown of ${c.title}.`;
-  const b2 = sentences[1]
-    ? `${sentences[1]}.`
-    : `Actionable patterns and implementation steps tailored for ${intent}.`;
-  const b3 =
-    sentences[2]
-      ? `${sentences[2]}.`
-      : `Canonical guidance from ${c.source} to avoid common pitfalls in ${mode} mode.`;
+  const rest = [`Opens on ${c.source}.`, 'Read the original page for the details.'];
+  const [b1, b2, b3] = [...sentences.slice(0, 3), ...rest];
 
   return {
     tldr: [b1, b2, b3],
-    why: `High-signal ${c.kind} from ${c.source} directly addressing "${intent}".`,
-    actionPrompt:
-      mode === 'fix'
-        ? `Verify this fix against your local error output and note the root cause.`
-        : `Write down one concrete way you will apply ${c.title} today.`,
+    why: `A result from ${c.source} for your topic.`,
+    actionPrompt: 'Write one sentence about what you learned.',
   };
 }
 
@@ -357,7 +335,7 @@ export function buildFallbackCards(
   const selected = candidates.slice(0, 7);
 
   return selected.map((c, index): Card => {
-    const localized = localizeBullets(c, intent, lang, mode);
+    const localized = localizeBullets(c, lang);
     const estMinutes = Math.max(1, Math.min(c.minutes || (c.kind === 'video' ? 8 : 5), timeboxMin));
 
     return {
@@ -371,10 +349,9 @@ export function buildFallbackCards(
       tldr: localized.tldr,
       why: localized.why,
       thumbnail: c.thumbnail,
-      difficulty: c.difficulty ?? (index === 0 ? 'beginner' : index < 3 ? 'intermediate' : 'advanced'),
+      difficulty: c.difficulty,
       tags: c.tags ?? [mode, c.kind],
       actionPrompt: localized.actionPrompt,
-      qualityScore: Math.max(82, 98 - index * 3),
     };
   });
 }

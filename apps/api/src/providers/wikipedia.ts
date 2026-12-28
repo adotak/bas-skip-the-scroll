@@ -5,9 +5,22 @@ export class WikipediaProvider implements Provider {
 
   async search(query: string, options?: SearchOptions): Promise<Candidate[]> {
     const limit = options?.limit ?? 3;
-    const url = new URL('https://en.wikipedia.org/w/rest.php/v1/search/title');
-    url.searchParams.set('q', query);
-    url.searchParams.set('limit', String(limit));
+    const url = new URL('https://en.wikipedia.org/w/api.php');
+    url.search = new URLSearchParams({
+      action: 'query',
+      format: 'json',
+      formatversion: '2',
+      generator: 'search',
+      gsrsearch: options?.topic ?? query,
+      gsrlimit: String(limit),
+      prop: 'extracts|pageimages',
+      exintro: '1',
+      explaintext: '1',
+      exchars: '500',
+      exlimit: String(limit),
+      piprop: 'thumbnail',
+      pithumbsize: '480',
+    }).toString();
 
     try {
       const response = await fetch(url.toString(), {
@@ -19,41 +32,32 @@ export class WikipediaProvider implements Provider {
         return [];
       }
 
-      const data = await response.json() as {
-        pages?: Array<{
-          id: number;
-          key: string;
-          title: string;
-          description?: string;
-          thumbnail?: { url: string };
-        }>;
+      const data = (await response.json()) as {
+        query?: {
+          pages?: Array<{
+            pageid: number;
+            index: number;
+            title: string;
+            extract?: string;
+            thumbnail?: { source: string };
+          }>;
+        };
       };
 
-      if (!data.pages || !Array.isArray(data.pages)) {
-        return [];
-      }
-
-      return data.pages.map((p): Candidate => {
-        const rawThumb = p.thumbnail?.url;
-        const thumbnail = rawThumb
-          ? rawThumb.startsWith('//')
-            ? `https:${rawThumb}`
-            : rawThumb
-          : undefined;
-
-        return {
-          id: `wiki-${p.id}`,
+      return (data.query?.pages ?? [])
+        .sort((a, b) => a.index - b.index)
+        .map((p): Candidate => ({
+          id: `wiki-${p.pageid}`,
           kind: 'doc',
           title: `${p.title} (Wikipedia)`,
           source: 'wikipedia.org',
-          url: `https://en.wikipedia.org/wiki/${encodeURIComponent(p.key)}`,
-          snippet: p.description || p.title,
+          url: `https://en.wikipedia.org/wiki/${encodeURIComponent(p.title.replace(/ /g, '_'))}`,
+          snippet: p.extract?.trim() || p.title,
           minutes: 5,
-          thumbnail,
+          thumbnail: p.thumbnail?.source,
           difficulty: 'beginner',
           tags: ['reference', 'wikipedia'],
-        };
-      });
+        }));
     } catch (err) {
       console.warn('[WikipediaProvider] Fetch failed:', (err as Error).message);
       return [];

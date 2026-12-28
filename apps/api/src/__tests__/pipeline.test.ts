@@ -132,6 +132,18 @@ describe('ContentPipeline', () => {
     expect((await pipeline.run('x', 'learn', 10)).cards.map((c) => c.id)).toEqual(['real']);
   });
 
+  test('offers searches when the AI finds nothing on topic', async () => {
+    const pipeline = new ContentPipeline({
+      providers: [{ name: 'p', search: async () => [candidate('tv', 'Samsung TV brightness')] }],
+      llmClient: { ...mockLLM, rankAndSummarise: async () => [] },
+      enableKnowledgeFallback: true,
+    });
+    const session = await pipeline.run('types of clouds', 'learn', 20);
+    expect(session.meta?.isFallback).toBe(true);
+    expect(session.cards.length).toBeGreaterThan(0);
+    expect(session.cards.every((c) => c.title.startsWith('Search '))).toBe(true);
+  });
+
   test('gives a cached deck a new session id', async () => {
     const pipeline = new ContentPipeline({ providers: [mockProvider], llmClient: mockLLM });
     const first = await pipeline.run('ids', 'learn', 20);

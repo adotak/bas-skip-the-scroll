@@ -103,7 +103,7 @@ export class GeminiLLMClient implements LLMClient {
 
       const text = response.text || '';
       const parsed = JSON.parse(text) as { cards?: Card[] };
-      if (Array.isArray(parsed.cards) && parsed.cards.length > 0) {
+      if (Array.isArray(parsed.cards)) { // empty means none of the results were on topic
         return parsed.cards;
       }
     } catch (err) {

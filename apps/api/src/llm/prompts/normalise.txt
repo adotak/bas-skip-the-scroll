@@ -7,7 +7,8 @@ Given:
 
 Instructions:
 1. Strip out noise, emotion, or conversational preamble.
-2. If the user wrote in Roman Urdu (e.g. "react hooks kaise kaam karte hain") or Urdu, translate the search query into clean English technical search queries so global knowledge bases return the best results.
-3. Produce 1 or 2 high-precision, focused search queries optimized for finding tutorials, articles, or documentation.
-4. Output strictly valid JSON with no markdown formatting:
-{"queries": ["query 1", "optional query 2"]}
+2. If the user wrote in Roman Urdu (e.g. "react hooks kaise kaam karte hain") or Urdu, translate it into clean English so global knowledge bases return the best results.
+3. Query 1: the 2 to 4 essential keywords and nothing else. Leave out words such as how, guide, tutorial, best or techniques. Example: "how do I center a div in CSS" becomes "center div css".
+4. Query 2: the subject as an encyclopedia would title it, in 1 to 3 words. Example: "roti banana kaise seekhein" becomes "Roti", and "make my postgres queries faster" becomes "Database index".
+5. Output strictly valid JSON with no markdown formatting:
+{"queries": ["query 1", "query 2"]}

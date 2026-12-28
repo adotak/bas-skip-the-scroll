@@ -112,9 +112,7 @@ export const CardView = memo(function CardView({
         ? Colors.sky
         : Colors.mint;
 
-  const formattedScore = card.qualityScore
-    ? (card.qualityScore / 10).toFixed(1)
-    : '9.5';
+  const formattedScore = card.qualityScore && (card.qualityScore / 10).toFixed(1);
 
   return (
     <>
@@ -182,10 +180,12 @@ export const CardView = memo(function CardView({
               </View>
 
               <View style={styles.boxesScore}>
-                <View style={styles.boxScoreLeft}>
-                  <Text style={styles.boxScoreTop}>SIGNAL</Text>
-                  <Text style={styles.boxScoreVal}>{formattedScore}</Text>
-                </View>
+                {formattedScore ? (
+                  <View style={styles.boxScoreLeft}>
+                    <Text style={styles.boxScoreTop}>SIGNAL</Text>
+                    <Text style={styles.boxScoreVal}>{formattedScore}</Text>
+                  </View>
+                ) : null}
                 <View style={styles.boxScoreRight}>
                   <Text style={styles.boxScoreTop}>TIME</Text>
                   <Text style={styles.boxScoreVal}>{card.minutes}m</Text>
