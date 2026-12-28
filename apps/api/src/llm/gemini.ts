@@ -7,12 +7,12 @@ import type { LLMClient } from './client';
 
 // Flash-Lite answers in seconds on the free tier, where larger models can take over a minute.
 const MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
-const BACKUP_MODEL = 'gemini-3.6-flash';
-// Google often answers "busy" (503) for a moment, so ask again before using the backup model.
-const ATTEMPTS: [model: string, waitMs: number][] = [[MODEL, 0], [MODEL, 400], [MODEL, 1200], [BACKUP_MODEL, 0]];
+const BACKUP_MODEL = 'gemini-3.1-flash-lite';
+// Google often answers "busy" (503) or stalls for a moment, so switch between two models.
+const ATTEMPTS: [model: string, waitMs: number][] = [[MODEL, 0], [BACKUP_MODEL, 0], [MODEL, 500], [BACKUP_MODEL, 1000]];
 // The app gives up after 25 seconds, so stop earlier and show plain results instead.
-const NORMALISE_TIMEOUT_MS = 5_000;
-const SUMMARISE_TIMEOUT_MS = 14_000;
+const NORMALISE_TIMEOUT_MS = 7_000;
+const SUMMARISE_TIMEOUT_MS = 13_000;
 
 /** Fill {{placeholders}} in one pass, so user text can't be read as a pattern or placeholder. */
 function fill(template: string, values: Record<string, string>): string {
@@ -86,21 +86,26 @@ export class GeminiLLMClient implements LLMClient {
 
   private async generate<T>(prompt: string, timeoutMs: number): Promise<T> {
     if (!this.client) throw new Error('GEMINI_API_KEY is not set');
-    const abortSignal = AbortSignal.timeout(timeoutMs);
+    const deadline = Date.now() + timeoutMs;
     let lastError: unknown;
 
     for (const [model, waitMs] of ATTEMPTS) {
       await new Promise((resolve) => setTimeout(resolve, waitMs));
-      if (abortSignal.aborted) break;
+      const left = deadline - Date.now();
+      if (left <= 0) break;
       try {
         const response = await this.client.models.generateContent({
           model,
           contents: prompt,
-          config: { responseMimeType: 'application/json', abortSignal },
+          config: {
+            responseMimeType: 'application/json',
+            abortSignal: AbortSignal.timeout(Math.min(left, timeoutMs / 2)),
+          },
         });
         return JSON.parse(response.text || '') as T;
       } catch (err) {
         lastError = err;
+        console.warn(`[GeminiLLMClient] ${model} failed:`, (err as Error).message.slice(0, 200));
       }
     }
     throw lastError ?? new Error('Gemini took too long');

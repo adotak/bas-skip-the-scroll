@@ -12,6 +12,8 @@ describe('search providers', () => {
   test('knows an on-topic title from an unrelated one', () => {
     expect(isOnTopic('center div css', 'How to center a div in CSS')).toBe(true);
     expect(isOnTopic('postgres index', 'Postgres Indexes for Newbies')).toBe(true);
+    expect(isOnTopic('Black hole', 'List of most massive black holes')).toBe(true);
+    expect(isOnTopic('Flatbread', "Why GNU Make canned recipe doesn't work?")).toBe(false);
     expect(isOnTopic('center div css', 'How to Resolve Brightness Issues on Samsung Smart TVs')).toBe(false);
     expect(isOnTopic('how to', 'How to code')).toBe(false);
   });

@@ -14,8 +14,8 @@ export function isOnTopic(query: string, title: string): boolean {
   const wanted = [...new Set(keywords(query))];
   const found = keywords(title);
   const matches = wanted.filter((word) =>
-    // "center" also matches "centering", and "indexes" matches "index"
-    found.some((other) => other === word || (word.length > 3 && other.length > 3 && other.slice(0, 5) === word.slice(0, 5)))
+    // "hole" also matches "holes", and "center" matches "centering"
+    found.some((other) => other === word || (Math.min(word.length, other.length) > 3 && other.slice(0, 4) === word.slice(0, 4)))
   );
   return matches.length > 0 && matches.length >= wanted.length / 2;
 }

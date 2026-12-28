@@ -24,11 +24,12 @@ export class WikipediaProvider implements Provider {
 
     try {
       const response = await fetch(url.toString(), {
-        headers: { 'User-Agent': 'SkipTheScroll/1.0 (educational intentional learning app)' },
-        signal: AbortSignal.timeout(3000),
+        headers: { 'User-Agent': 'SkipTheScroll/1.0 (https://skip-the-scroll.vercel.app)' },
+        signal: AbortSignal.timeout(4000),
       });
 
       if (!response.ok) {
+        console.warn(`[WikipediaProvider] Error ${response.status}`);
         return [];
       }
 

@@ -127,7 +127,7 @@ export class ContentPipeline {
       console.warn('[Pipeline] AI ranking failed, showing plain results:', (err as Error).message);
       const onTopic = isFallback
         ? dedupedCandidates
-        : dedupedCandidates.filter((c) => isOnTopic(searchQuery, c.title));
+        : dedupedCandidates.filter((c) => isOnTopic(queries[1] ?? searchQuery, c.title));
       rawCards = buildFallbackCards(trimmedIntent, mode, timeboxMin, onTopic, lang);
       isFallback = true;
     }
