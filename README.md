@@ -36,3 +36,7 @@ pnpm typecheck
 pnpm mobile:test
 pnpm api:test
 ```
+
+## Put it online
+
+Import this repository into Vercel with the default root folder. `vercel.json` publishes the web version of the app and the API at one address. Add `GEMINI_API_KEY` for AI summaries, and the other keys from `.env.example` for live videos and web results.

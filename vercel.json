@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "pnpm --filter @skip-the-scroll/mobile exec expo export -p web --output-dir ../../public",
+  "outputDirectory": "public",
+  "functions": {
+    "api/index.ts": { "maxDuration": 60, "includeFiles": "apps/api/src/llm/prompts/**" }
+  },
+  "rewrites": [
+    { "source": "/(v1|health)(.*)", "destination": "/api/index" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
+}
